@@ -69,48 +69,67 @@ struct ScoreSetupView: View {
     }
 
     private var setupToolbar: some View {
-        HStack(spacing: 12) {
-            Picker("页面", selection: $selectedPageIndex) {
-                ForEach(Array(draft.sortedPages.enumerated()), id: \.element.id) { index, _ in
-                    Text("第 \(index + 1) 页").tag(index)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                Picker("页面", selection: $selectedPageIndex) {
+                    ForEach(Array(draft.sortedPages.enumerated()), id: \.element.id) { index, _ in
+                        Text("第 \(index + 1) 页").tag(index)
+                    }
                 }
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 420)
+                .pickerStyle(.segmented)
+                .frame(minWidth: 220, maxWidth: 420)
 
-            Divider()
+                Divider()
 
-            Button {
-                applyEqualMeasures(4)
-            } label: {
-                Label("4 小节", systemImage: "square.grid.2x2")
-            }
-
-            Button {
-                applyEqualMeasures(8)
-            } label: {
-                Label("8 小节", systemImage: "square.grid.3x3")
-            }
-
-            Stepper("小节 \(currentPageMeasureCount)", value: Binding(
-                get: { currentPageMeasureCount },
-                set: { applyEqualMeasures($0) }
-            ), in: 1...32)
-            .frame(width: 160)
-
-            Picker("拍号", selection: $draft.defaultTimeSignature) {
-                ForEach(TimeSignature.common) { signature in
-                    Text(signature.displayName).tag(signature)
+                Button {
+                    applyGridMeasures(rowCount: currentPageRowCount, measuresPerRow: 4)
+                } label: {
+                    Label("每行 4", systemImage: "square.grid.2x2")
                 }
+
+                Button {
+                    applyGridMeasures(rowCount: currentPageRowCount, measuresPerRow: 8)
+                } label: {
+                    Label("每行 8", systemImage: "square.grid.3x3")
+                }
+
+                Stepper("谱表行 \(currentPageRowCount)", value: Binding(
+                    get: { currentPageRowCount },
+                    set: { applyGridMeasures(rowCount: $0, measuresPerRow: currentPageMeasuresPerRow) }
+                ), in: 1...8)
+                .frame(width: 150)
+
+                Stepper("每行 \(currentPageMeasuresPerRow)", value: Binding(
+                    get: { currentPageMeasuresPerRow },
+                    set: { applyGridMeasures(rowCount: currentPageRowCount, measuresPerRow: $0) }
+                ), in: 1...12)
+                .frame(width: 150)
+
+                Picker("拍号", selection: $draft.defaultTimeSignature) {
+                    ForEach(TimeSignature.common) { signature in
+                        Text(signature.displayName).tag(signature)
+                    }
+                }
+                .frame(width: 130)
             }
-            .frame(width: 130)
+            .padding(12)
         }
-        .padding(12)
     }
 
     private var currentPageMeasureCount: Int {
         guard draft.sortedPages.indices.contains(selectedPageIndex) else { return 0 }
         return draft.sortedPages[selectedPageIndex].measures.count
+    }
+
+    private var currentPageRowCount: Int {
+        guard draft.sortedPages.indices.contains(selectedPageIndex) else { return 4 }
+        return max(1, ScoreSetupView.rowGroups(for: draft.sortedPages[selectedPageIndex].measures).count)
+    }
+
+    private var currentPageMeasuresPerRow: Int {
+        guard draft.sortedPages.indices.contains(selectedPageIndex) else { return 4 }
+        let groups = ScoreSetupView.rowGroups(for: draft.sortedPages[selectedPageIndex].measures)
+        return max(1, groups.map(\.count).max() ?? currentPageMeasureCount)
     }
 
     private func bindingForPage(_ pageID: UUID) -> Binding<ScorePage> {
@@ -129,6 +148,33 @@ struct ScoreSetupView: View {
         guard let index = draft.pages.firstIndex(where: { $0.id == pageID }) else { return }
         draft.pages[index].measures = ScoreLibrary.equalMeasures(count: count)
         draft = draft.normalizedForStorage()
+    }
+
+    private func applyGridMeasures(rowCount: Int, measuresPerRow: Int) {
+        guard draft.sortedPages.indices.contains(selectedPageIndex) else { return }
+        let pageID = draft.sortedPages[selectedPageIndex].id
+        guard let index = draft.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        draft.pages[index].measures = ScoreLibrary.gridMeasures(rowCount: rowCount, measuresPerRow: measuresPerRow)
+        draft = draft.normalizedForStorage()
+    }
+
+    private static func rowGroups(for measures: [MeasureRegion]) -> [[MeasureRegion]] {
+        let sortedMeasures = measures.sorted { left, right in
+            if abs(left.bounds.y - right.bounds.y) > 0.04 {
+                return left.bounds.y < right.bounds.y
+            }
+            return left.bounds.minX < right.bounds.minX
+        }
+
+        return sortedMeasures.reduce(into: [[MeasureRegion]]()) { groups, measure in
+            if let last = groups.indices.last,
+               let rowY = groups[last].first?.bounds.y,
+               abs(rowY - measure.bounds.y) <= 0.04 {
+                groups[last].append(measure)
+            } else {
+                groups.append([measure])
+            }
+        }
     }
 
     private func save() {
@@ -186,7 +232,11 @@ struct MeasureEditOverlay: View {
 
     private var boundaryIndices: [Int] {
         guard page.measures.count > 1 else { return [] }
-        return Array(0..<(page.measures.count - 1))
+        return (0..<(page.measures.count - 1)).filter { index in
+            let left = page.measures[index].bounds
+            let right = page.measures[index + 1].bounds
+            return abs(left.y - right.y) <= 0.04
+        }
     }
 }
 
@@ -197,10 +247,14 @@ struct BoundaryHandle: View {
 
     var body: some View {
         let boundaryX = currentBoundaryX()
+        let rowRect = currentRowRect()
         Rectangle()
             .fill(Color.blue)
-            .frame(width: 6, height: imageSize.height)
-            .position(x: boundaryX * imageSize.width, y: imageSize.height / 2)
+            .frame(width: 6, height: max(rowRect.height * imageSize.height, 20))
+            .position(
+                x: boundaryX * imageSize.width,
+                y: (rowRect.y + rowRect.height / 2) * imageSize.height
+            )
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
@@ -213,6 +267,13 @@ struct BoundaryHandle: View {
     private func currentBoundaryX() -> Double {
         guard page.measures.indices.contains(boundaryIndex) else { return 0 }
         return page.measures[boundaryIndex].bounds.maxX
+    }
+
+    private func currentRowRect() -> NormalizedRect {
+        guard page.measures.indices.contains(boundaryIndex) else {
+            return NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        }
+        return page.measures[boundaryIndex].bounds
     }
 
     private func updateBoundary(to proposedX: Double) {

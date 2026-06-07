@@ -79,7 +79,7 @@ final class ScoreLibrary: ObservableObject {
                 ScorePage(
                     imageFileName: relativePath,
                     order: offset,
-                    measures: ScoreLibrary.equalMeasures(count: 4)
+                    measures: ScoreLibrary.gridMeasures(rowCount: 4, measuresPerRow: 4)
                 )
             )
         }
@@ -166,6 +166,40 @@ final class ScoreLibrary: ObservableObject {
                 )
             )
         }
+    }
+
+    nonisolated static func gridMeasures(rowCount: Int, measuresPerRow: Int) -> [MeasureRegion] {
+        let safeRows = min(max(rowCount, 1), 8)
+        let safeMeasuresPerRow = min(max(measuresPerRow, 1), 12)
+        let topMargin = 0.07
+        let bottomMargin = 0.07
+        let sideMargin = 0.04
+        let rowGap = safeRows > 1 ? 0.035 : 0
+        let usableHeight = 1 - topMargin - bottomMargin - (Double(safeRows - 1) * rowGap)
+        let rowHeight = max(usableHeight / Double(safeRows), 0.04)
+        let measureWidth = (1 - sideMargin * 2) / Double(safeMeasuresPerRow)
+
+        var regions: [MeasureRegion] = []
+        regions.reserveCapacity(safeRows * safeMeasuresPerRow)
+
+        for row in 0..<safeRows {
+            for column in 0..<safeMeasuresPerRow {
+                let index = row * safeMeasuresPerRow + column
+                regions.append(
+                    MeasureRegion(
+                        index: index,
+                        bounds: NormalizedRect(
+                            x: sideMargin + Double(column) * measureWidth,
+                            y: topMargin + Double(row) * (rowHeight + rowGap),
+                            width: measureWidth,
+                            height: rowHeight
+                        )
+                    )
+                )
+            }
+        }
+
+        return regions
     }
 
     private func load() {

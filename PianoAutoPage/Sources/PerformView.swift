@@ -74,6 +74,7 @@ struct PerformView: View {
         .onAppear {
             if let document = queue.currentDocument {
                 audio.configure(document: document, startPageIndex: currentPageIndex)
+                audio.start()
             }
         }
         .onReceive(audio.$trackingState) { state in

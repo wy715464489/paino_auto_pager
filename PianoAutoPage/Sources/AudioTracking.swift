@@ -14,8 +14,8 @@ struct OnsetDetector {
     private var previousCentroid: Float = 0
     private var lastOnsetTime: TimeInterval = 0
 
-    var minimumInterval: TimeInterval = 0.12
-    var rmsFloor: Float = 0.012
+    var minimumInterval: TimeInterval = 0.09
+    var rmsFloor: Float = 0.003
 
     mutating func process(samples: UnsafePointer<Float>, count: Int, sampleRate: Double, time: TimeInterval) -> OnsetEvent? {
         guard count > 8 else { return nil }
@@ -31,10 +31,10 @@ struct OnsetDetector {
         previousRMS = rms
         previousCentroid = centroid
 
-        let dynamicFloor = max(rmsFloor, smoothedRMS * 1.8)
-        let strength = Double((rmsRise * 9) + (centroidRise * 2))
+        let dynamicFloor = max(rmsFloor, smoothedRMS * 1.25)
+        let strength = Double((rmsRise * 16) + (centroidRise * 2.5))
         let isLoudEnough = rms > dynamicFloor
-        let isTransient = strength > 0.035
+        let isTransient = strength > 0.012 || rmsRise > max(0.0025, smoothedRMS * 0.18)
         let isSeparated = time - lastOnsetTime > minimumInterval
 
         guard isLoudEnough, isTransient, isSeparated else { return nil }
@@ -71,10 +71,10 @@ struct TempoTracker {
 
         let intervals = zip(onsetTimes.dropFirst(), onsetTimes)
             .map { $0.0 - $0.1 }
-            .filter { $0 >= 0.25 && $0 <= 1.5 }
+            .filter { $0 >= 0.18 && $0 <= 2.0 }
 
-        guard intervals.count >= 2 else {
-            estimate = TempoEstimate(bpm: estimate.bpm, confidence: 0.15)
+        guard intervals.count >= 1 else {
+            estimate = TempoEstimate(bpm: estimate.bpm, confidence: 0.18)
             return estimate
         }
 
@@ -83,11 +83,11 @@ struct TempoTracker {
         let bpm = min(max(60 / median, 40), 220)
         let meanError = intervals.reduce(0) { $0 + abs($1 - median) } / Double(intervals.count)
         let stability = max(0, 1 - (meanError / max(median, 0.01)) * 2.5)
-        let historyWeight = min(1, Double(intervals.count) / 7)
+        let historyWeight = min(1, Double(intervals.count) / 5)
 
         estimate = TempoEstimate(
             bpm: bpm,
-            confidence: min(1, max(0.1, stability * historyWeight))
+            confidence: min(1, max(0.18, stability * historyWeight))
         )
         return estimate
     }
@@ -241,8 +241,33 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     }
 
     func start() {
-        processingQueue.async { [weak self] in
-            self?.startEngine()
+        requestMicrophonePermissionIfNeeded { [weak self] allowed in
+            guard allowed else {
+                DispatchQueue.main.async {
+                    self?.lastError = "请在系统设置中允许 PianoAutoPage 使用麦克风。"
+                }
+                return
+            }
+
+            self?.processingQueue.async { [weak self] in
+                self?.startEngine()
+            }
+        }
+    }
+
+    private func requestMicrophonePermissionIfNeeded(_ completion: @escaping @Sendable (Bool) -> Void) {
+        let session = AVAudioSession.sharedInstance()
+        switch session.recordPermission {
+        case .granted:
+            completion(true)
+        case .denied:
+            completion(false)
+        case .undetermined:
+            session.requestRecordPermission { allowed in
+                completion(allowed)
+            }
+        @unknown default:
+            completion(false)
         }
     }
 
@@ -273,6 +298,16 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
 
     private func startEngine() {
         do {
+            if engine.isRunning {
+                follower.start(clock: CACurrentMediaTime())
+                let state = follower.state
+                DispatchQueue.main.async {
+                    self.lastError = nil
+                    self.trackingState = state
+                }
+                return
+            }
+
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .mixWithOthers])
             try session.setActive(true)

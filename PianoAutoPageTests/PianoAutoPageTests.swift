@@ -42,6 +42,26 @@ final class PianoAutoPageTests: XCTestCase {
         XCTAssertEqual(normalized.lastMeasureIndex(onPage: 1), 4)
     }
 
+    func testNormalizedDocumentOrdersMultiRowMeasuresTopToBottom() {
+        let measures = [
+            MeasureRegion(index: 0, bounds: NormalizedRect(x: 0.55, y: 0.50, width: 0.40, height: 0.25)),
+            MeasureRegion(index: 0, bounds: NormalizedRect(x: 0.05, y: 0.50, width: 0.40, height: 0.25)),
+            MeasureRegion(index: 0, bounds: NormalizedRect(x: 0.55, y: 0.10, width: 0.40, height: 0.25)),
+            MeasureRegion(index: 0, bounds: NormalizedRect(x: 0.05, y: 0.10, width: 0.40, height: 0.25))
+        ]
+        let document = ScoreDocument(
+            title: "Rows",
+            pages: [ScorePage(imageFileName: "page.jpg", order: 0, measures: measures)]
+        )
+
+        let normalized = document.normalizedForStorage()
+        let orderedBounds = normalized.sortedPages[0].measures.map(\.bounds)
+
+        XCTAssertEqual(orderedBounds.map(\.y), [0.10, 0.10, 0.50, 0.50])
+        XCTAssertEqual(orderedBounds.map(\.x), [0.05, 0.55, 0.05, 0.55])
+        XCTAssertEqual(normalized.sortedPages[0].measures.map(\.index), [0, 1, 2, 3])
+    }
+
     func testPageTurnTriggersOnLastMeasureWithEnoughConfidence() {
         let document = makeDocument(pageMeasureCounts: [4, 4]).normalizedForStorage()
 

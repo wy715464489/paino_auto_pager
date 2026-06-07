@@ -176,7 +176,13 @@ struct ScoreDocument: Codable, Equatable, Identifiable {
         var sorted = copy.sortedPages
         for pageOffset in sorted.indices {
             sorted[pageOffset].order = pageOffset
-            sorted[pageOffset].measures.sort { $0.bounds.minX < $1.bounds.minX }
+            sorted[pageOffset].measures.sort { left, right in
+                let rowTolerance = 0.04
+                if abs(left.bounds.y - right.bounds.y) > rowTolerance {
+                    return left.bounds.y < right.bounds.y
+                }
+                return left.bounds.minX < right.bounds.minX
+            }
             for measureOffset in sorted[pageOffset].measures.indices {
                 sorted[pageOffset].measures[measureOffset].index = nextMeasureIndex
                 sorted[pageOffset].measures[measureOffset].bounds = sorted[pageOffset].measures[measureOffset].bounds.clamped()
