@@ -111,6 +111,7 @@ struct ScoreFollower {
             isRunning: false,
             currentMeasureIndex: firstMeasure,
             beatInMeasure: 0,
+            measureProgress: 0,
             bpm: 0,
             confidence: 0,
             lastOnsetAt: nil,
@@ -122,7 +123,7 @@ struct ScoreFollower {
 
     mutating func start(clock: TimeInterval) {
         state.isRunning = true
-        state.status = "监听中"
+        state.status = state.bpm > 0 ? "跟踪中" : "等待速度估算"
         lastClock = clock
     }
 
@@ -153,7 +154,8 @@ struct ScoreFollower {
         }
 
         guard state.bpm > 0 else {
-            state.status = onset == nil ? "等待稳定起音" : "正在估计速度"
+            state.measureProgress = 0
+            state.status = onset == nil ? "等待速度估算" : "正在估计速度"
             lastClock = clock
             return state
         }
@@ -176,6 +178,7 @@ struct ScoreFollower {
             advanceOneBeat(document: document)
         }
 
+        updateMeasureProgress(document: document)
         state.status = "跟踪中"
         return state
     }
@@ -192,6 +195,14 @@ struct ScoreFollower {
                 max(document.totalMeasureCount - 1, 0)
             )
         }
+        updateMeasureProgress(document: document)
+    }
+
+    private mutating func updateMeasureProgress(document: ScoreDocument) {
+        let signature = document.timeSignature(forMeasure: state.currentMeasureIndex)
+        let beatsPerMeasure = max(Double(signature.beatsPerMeasure), 1)
+        let progress = (state.beatInMeasure + beatAccumulator) / beatsPerMeasure
+        state.measureProgress = min(max(progress, 0), 0.999)
     }
 }
 
@@ -209,6 +220,24 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         follower.configure(document: document, startPageIndex: startPageIndex)
         tempoTracker.reset()
         trackingState = follower.state
+    }
+
+    func switchDocument(document: ScoreDocument, startPageIndex: Int, continueRunning: Bool) {
+        processingQueue.async { [weak self] in
+            guard let self else { return }
+            self.follower.configure(document: document, startPageIndex: startPageIndex)
+            self.tempoTracker.reset()
+            self.detector = OnsetDetector()
+
+            if continueRunning, self.engine.isRunning {
+                self.follower.start(clock: CACurrentMediaTime())
+            }
+
+            let state = self.follower.state
+            DispatchQueue.main.async {
+                self.trackingState = state
+            }
+        }
     }
 
     func start() {

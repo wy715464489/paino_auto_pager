@@ -51,7 +51,10 @@ struct ScoreSetupView: View {
         }
         .sheet(isPresented: $showingPerform) {
             NavigationStack {
-                PerformView(document: draft.normalizedForStorage())
+                PerformView(
+                    documents: performanceDocuments(),
+                    startDocumentID: draft.id
+                )
                     .environmentObject(library)
             }
         }
@@ -135,6 +138,17 @@ struct ScoreSetupView: View {
         } catch {
             saveMessage = error.localizedDescription
         }
+    }
+
+    private func performanceDocuments() -> [ScoreDocument] {
+        let normalizedDraft = draft.normalizedForStorage()
+        var documents = library.documents
+        if let index = documents.firstIndex(where: { $0.id == normalizedDraft.id }) {
+            documents[index] = normalizedDraft
+        } else {
+            documents.insert(normalizedDraft, at: 0)
+        }
+        return documents
     }
 }
 

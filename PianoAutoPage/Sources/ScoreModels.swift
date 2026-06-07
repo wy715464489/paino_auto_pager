@@ -96,6 +96,7 @@ struct ScoreDocument: Codable, Equatable, Identifiable {
     var pages: [ScorePage]
     var createdAt: Date
     var updatedAt: Date
+    var libraryOrder: Int?
 
     init(
         id: UUID = UUID(),
@@ -103,7 +104,8 @@ struct ScoreDocument: Codable, Equatable, Identifiable {
         defaultTimeSignature: TimeSignature = .fourFour,
         pages: [ScorePage] = [],
         createdAt: Date = Date(),
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        libraryOrder: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -111,6 +113,28 @@ struct ScoreDocument: Codable, Equatable, Identifiable {
         self.pages = pages
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.libraryOrder = libraryOrder
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case title
+        case defaultTimeSignature
+        case pages
+        case createdAt
+        case updatedAt
+        case libraryOrder
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        defaultTimeSignature = try container.decode(TimeSignature.self, forKey: .defaultTimeSignature)
+        pages = try container.decode([ScorePage].self, forKey: .pages)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        libraryOrder = try container.decodeIfPresent(Int.self, forKey: .libraryOrder)
     }
 
     var sortedPages: [ScorePage] {
@@ -169,6 +193,7 @@ struct TrackingState: Equatable {
     var isRunning: Bool = false
     var currentMeasureIndex: Int = 0
     var beatInMeasure: Double = 0
+    var measureProgress: Double = 0
     var bpm: Double = 0
     var confidence: Double = 0
     var lastOnsetAt: TimeInterval?
@@ -195,5 +220,46 @@ struct PageTurnController {
             return false
         }
         return currentMeasureIndex >= lastMeasure
+    }
+
+    static func shouldAdvanceToNextScore(
+        document: ScoreDocument,
+        currentPageIndex: Int,
+        currentMeasureIndex: Int,
+        confidence: Double,
+        minimumConfidence: Double = 0.35
+    ) -> Bool {
+        guard confidence >= minimumConfidence,
+              currentPageIndex >= document.sortedPages.count - 1,
+              let lastMeasure = document.lastMeasureIndex(onPage: currentPageIndex)
+        else {
+            return false
+        }
+        return currentMeasureIndex >= lastMeasure
+    }
+}
+
+struct PerformanceQueue: Equatable {
+    var documents: [ScoreDocument]
+    private(set) var currentIndex: Int
+
+    init(documents: [ScoreDocument], startDocumentID: UUID) {
+        self.documents = documents.map { $0.normalizedForStorage() }
+        currentIndex = self.documents.firstIndex { $0.id == startDocumentID } ?? 0
+    }
+
+    var currentDocument: ScoreDocument? {
+        guard documents.indices.contains(currentIndex) else { return nil }
+        return documents[currentIndex]
+    }
+
+    var hasNextScore: Bool {
+        currentIndex < documents.count - 1
+    }
+
+    mutating func advanceToNextScore() -> ScoreDocument? {
+        guard hasNextScore else { return nil }
+        currentIndex += 1
+        return currentDocument
     }
 }

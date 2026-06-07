@@ -26,9 +26,11 @@ final class ScoreLibrary: ObservableObject {
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
     private let fileManager: FileManager
+    private let documentsDirectoryURL: URL
 
-    init(fileManager: FileManager = .default) {
+    init(fileManager: FileManager = .default, documentsDirectory: URL? = nil) {
         self.fileManager = fileManager
+        documentsDirectoryURL = documentsDirectory ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
         encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -38,7 +40,7 @@ final class ScoreLibrary: ObservableObject {
     }
 
     var documentsDirectory: URL {
-        fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        documentsDirectoryURL
     }
 
     private var libraryURL: URL {
@@ -86,10 +88,17 @@ final class ScoreLibrary: ObservableObject {
         let document = ScoreDocument(
             id: documentID,
             title: trimmedTitle.isEmpty ? "未命名乐谱" : trimmedTitle,
-            pages: pages
+            pages: pages,
+            libraryOrder: 0
         ).normalizedForStorage()
 
+        documents = documents.enumerated().map { offset, item in
+            var copy = item
+            copy.libraryOrder = offset + 1
+            return copy
+        }
         documents.insert(document, at: 0)
+        normalizeLibraryOrder()
         try save()
         return document
     }
@@ -98,13 +107,16 @@ final class ScoreLibrary: ObservableObject {
         guard let index = documents.firstIndex(where: { $0.id == document.id }) else {
             throw ScoreLibraryError.documentNotFound
         }
-        documents[index] = document.normalizedForStorage()
-        documents.sort { $0.updatedAt > $1.updatedAt }
+        var updated = document.normalizedForStorage()
+        updated.libraryOrder = documents[index].libraryOrder
+        documents[index] = updated
+        sortDocuments()
         try save()
     }
 
     func delete(_ document: ScoreDocument) {
         documents.removeAll { $0.id == document.id }
+        normalizeLibraryOrder()
         let folderURL = assetRootURL.appendingPathComponent(document.id.uuidString, isDirectory: true)
         try? fileManager.removeItem(at: folderURL)
         do {
@@ -116,6 +128,28 @@ final class ScoreLibrary: ObservableObject {
 
     func refresh() {
         load()
+    }
+
+    func moveDocuments(from source: IndexSet, to destination: Int) {
+        let sourceIndexes = Set(source)
+        let moving = source.sorted().compactMap { index in
+            documents.indices.contains(index) ? documents[index] : nil
+        }
+        guard !moving.isEmpty else { return }
+
+        var remaining = documents.enumerated()
+            .filter { !sourceIndexes.contains($0.offset) }
+            .map(\.element)
+        let removedBeforeDestination = source.filter { $0 < destination }.count
+        let insertionIndex = min(max(destination - removedBeforeDestination, 0), remaining.count)
+        remaining.insert(contentsOf: moving, at: insertionIndex)
+        documents = remaining
+        assignLibraryOrderFromCurrentOrder()
+        do {
+            try save()
+        } catch {
+            lastError = error.localizedDescription
+        }
     }
 
     nonisolated static func equalMeasures(count: Int) -> [MeasureRegion] {
@@ -143,7 +177,15 @@ final class ScoreLibrary: ObservableObject {
             let data = try Data(contentsOf: libraryURL)
             documents = try decoder.decode([ScoreDocument].self, from: data)
                 .map { $0.normalizedForStorage() }
-                .sorted { $0.updatedAt > $1.updatedAt }
+                .sorted { left, right in
+                    let leftOrder = left.libraryOrder ?? Int.max
+                    let rightOrder = right.libraryOrder ?? Int.max
+                    if leftOrder == rightOrder {
+                        return left.updatedAt > right.updatedAt
+                    }
+                    return leftOrder < rightOrder
+                }
+            normalizeLibraryOrder()
         } catch {
             documents = []
             lastError = error.localizedDescription
@@ -154,5 +196,27 @@ final class ScoreLibrary: ObservableObject {
         try fileManager.createDirectory(at: assetRootURL, withIntermediateDirectories: true)
         let data = try encoder.encode(documents)
         try data.write(to: libraryURL, options: .atomic)
+    }
+
+    private func sortDocuments() {
+        documents.sort { left, right in
+            let leftOrder = left.libraryOrder ?? Int.max
+            let rightOrder = right.libraryOrder ?? Int.max
+            if leftOrder == rightOrder {
+                return left.updatedAt > right.updatedAt
+            }
+            return leftOrder < rightOrder
+        }
+    }
+
+    private func normalizeLibraryOrder() {
+        sortDocuments()
+        assignLibraryOrderFromCurrentOrder()
+    }
+
+    private func assignLibraryOrderFromCurrentOrder() {
+        for index in documents.indices {
+            documents[index].libraryOrder = index
+        }
     }
 }

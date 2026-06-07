@@ -39,11 +39,15 @@ struct LibraryView: View {
                                 library.delete(document)
                             }
                         }
+                        .onMove(perform: library.moveDocuments)
                     }
                 }
             }
             .navigationTitle("PianoAutoPage")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    EditButton()
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showingImport = true
