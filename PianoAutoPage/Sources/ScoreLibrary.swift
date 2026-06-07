@@ -79,7 +79,7 @@ final class ScoreLibrary: ObservableObject {
                 ScorePage(
                     imageFileName: relativePath,
                     order: offset,
-                    measures: ScoreLibrary.gridMeasures(rowCount: 4, measuresPerRow: 4)
+                    measures: AutoMeasureDetector.detectMeasures(in: image)
                 )
             )
         }
@@ -112,6 +112,29 @@ final class ScoreLibrary: ObservableObject {
         documents[index] = updated
         sortDocuments()
         try save()
+    }
+
+    func autoPrepareForPerformance(documentID: UUID) throws -> ScoreDocument {
+        guard let index = documents.firstIndex(where: { $0.id == documentID }) else {
+            throw ScoreLibraryError.documentNotFound
+        }
+
+        var document = documents[index]
+        var pages = document.sortedPages
+        for pageIndex in pages.indices {
+            let url = imageURL(for: pages[pageIndex])
+            if let image = UIImage(contentsOfFile: url.path) {
+                pages[pageIndex].measures = AutoMeasureDetector.detectMeasures(in: image)
+            }
+        }
+
+        document.pages = pages
+        document = document.normalizedForStorage()
+        document.libraryOrder = documents[index].libraryOrder
+        documents[index] = document
+        sortDocuments()
+        try save()
+        return document
     }
 
     func delete(_ document: ScoreDocument) {

@@ -62,6 +62,15 @@ final class PianoAutoPageTests: XCTestCase {
         XCTAssertEqual(normalized.sortedPages[0].measures.map(\.index), [0, 1, 2, 3])
     }
 
+    func testAutoMeasureDetectorFindsMeasuresInSyntheticScoreImage() throws {
+        let image = makeSyntheticScoreImage()
+        let measures = AutoMeasureDetector.detectMeasures(in: image)
+
+        XCTAssertEqual(measures.count, 8)
+        XCTAssertLessThan(measures[0].bounds.y, measures[4].bounds.y)
+        XCTAssertEqual(measures.map(\.index), Array(0..<8))
+    }
+
     func testPageTurnTriggersOnLastMeasureWithEnoughConfidence() {
         let document = makeDocument(pageMeasureCounts: [4, 4]).normalizedForStorage()
 
@@ -226,5 +235,30 @@ final class PianoAutoPageTests: XCTestCase {
             context.stroke(CGRect(x: 4, y: 4, width: 12, height: 12))
         }
         return image.jpegData(compressionQuality: 0.8)
+    }
+
+    private func makeSyntheticScoreImage() -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600))
+        return renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
+
+            UIColor.black.setStroke()
+            context.cgContext.setLineWidth(2)
+            for baseY in [100.0, 330.0] {
+                for line in 0..<5 {
+                    let y = baseY + Double(line) * 8
+                    context.cgContext.move(to: CGPoint(x: 50, y: y))
+                    context.cgContext.addLine(to: CGPoint(x: 750, y: y))
+                    context.cgContext.strokePath()
+                }
+
+                for x in [50.0, 225.0, 400.0, 575.0, 750.0] {
+                    context.cgContext.move(to: CGPoint(x: x, y: baseY))
+                    context.cgContext.addLine(to: CGPoint(x: x, y: baseY + 32))
+                    context.cgContext.strokePath()
+                }
+            }
+        }
     }
 }

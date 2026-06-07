@@ -18,6 +18,7 @@
 		100000000000000000000109 /* ImageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000009 /* ImageViews.swift */; };
 		10000000000000000000010A /* KeyboardCommandReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000000A /* KeyboardCommandReader.swift */; };
 		10000000000000000000010B /* PianoAutoPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000000B /* PianoAutoPageTests.swift */; };
+		10000000000000000000010C /* AutoMeasureDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10000000000000000000000D /* AutoMeasureDetector.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -43,6 +44,7 @@
 		10000000000000000000000A /* KeyboardCommandReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardCommandReader.swift; sourceTree = "<group>"; };
 		10000000000000000000000B /* PianoAutoPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoAutoPageTests.swift; sourceTree = "<group>"; };
 		10000000000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		10000000000000000000000D /* AutoMeasureDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoMeasureDetector.swift; sourceTree = "<group>"; };
 		100000000000000000000501 /* PianoAutoPage.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PianoAutoPage.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		100000000000000000000502 /* PianoAutoPageTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PianoAutoPageTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -96,6 +98,7 @@
 				100000000000000000000008 /* PerformView.swift */,
 				100000000000000000000009 /* ImageViews.swift */,
 				10000000000000000000000A /* KeyboardCommandReader.swift */,
+				10000000000000000000000D /* AutoMeasureDetector.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -233,6 +236,7 @@
 				100000000000000000000108 /* PerformView.swift in Sources */,
 				100000000000000000000109 /* ImageViews.swift in Sources */,
 				10000000000000000000010A /* KeyboardCommandReader.swift in Sources */,
+				10000000000000000000010C /* AutoMeasureDetector.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
